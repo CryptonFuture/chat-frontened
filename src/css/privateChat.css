@@ -1,0 +1,30 @@
+.chat-bubble {
+  padding: 10px 14px;
+  border-radius: 18px;
+  max-width: 70%;
+  word-wrap: break-word;
+  position: relative;
+  font-size: 15px;
+}
+
+/* Sent messages (Right side - Blue) */
+.chat-bubble.sent {
+  background: #007bff;
+  color: white;
+  border-bottom-right-radius: 4px;
+}
+
+/* Received messages (Left side - Grey) */
+.chat-bubble.received {
+  background: #3a3b3c;
+  color: #f1f1f1;
+  border-bottom-left-radius: 4px;
+}
+
+.sender-name {
+  font-weight: bold;
+  font-size: 13px;
+  display: block;
+  margin-bottom: 2px;
+  opacity: 0.8;
+}
