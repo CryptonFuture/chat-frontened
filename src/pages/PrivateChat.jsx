@@ -29,6 +29,7 @@ export default function PrivateChat() {
   };
 
   let typingTimeout;
+  const [onlineUsers, setOnlineUsers] = useState([]);
 
   const navigate = useNavigate();
 
@@ -38,8 +39,27 @@ export default function PrivateChat() {
       const user = JSON.parse(storedUser);
       setSavedUsername(user.username);
       setsavedUserImage(user.image)
+       socket.emit("user_online", user.username);
     }
   }, []);
+
+  useEffect(() => {
+  socket.on("online_users", (onlineUsersList) => {
+    setUsers((prevUsers) =>
+      prevUsers.map((u) => {
+        const onlineUser = onlineUsersList.find(
+          (ou) => ou.username === u.username
+        );
+        return onlineUser
+          ? { ...u, online: onlineUser.online }
+          : { ...u, online: false };
+      })
+    );
+    setOnlineUsers(onlineUsersList);
+  });
+
+  return () => socket.off("online_users");
+}, []);
 
   const fetchUser = async () => {
     const res = await instance.get("/api/user/getUser");
@@ -69,8 +89,10 @@ export default function PrivateChat() {
       }
     });
     return () => socket.off("private_message");
+    
   }, [selectedUser, savedUsername]);
 
+ 
   const sendPrivateMessage = async (e, user) => {
     e.preventDefault();
     if (!message.trim() && !file) return;
