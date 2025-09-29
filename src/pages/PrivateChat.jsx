@@ -3,6 +3,8 @@ import io from "socket.io-client";
 import { instance } from "../utlis/axios";
 import { useNavigate } from "react-router-dom";
 import '../css/privateChat.css'
+import EmojiPicker from "emoji-picker-react";
+
 
 const socket = io("http://localhost:4000", { withCredentials: true });
 
@@ -13,8 +15,20 @@ export default function PrivateChat() {
   const [file, setFile] = useState(null);
   const [messages, setMessages] = useState([]);
   const [savedUsername, setSavedUsername] = useState("");
+  const [savedUserImage , setsavedUserImage] = useState("");
+
   const [searchTerm, setSearchTerm] = useState("");
   const [loading, setLoading] = useState(false);
+  const [showEmojiPicker, setShowEmojiPicker] = useState(false);
+  const [isTyping, setIsTyping] = useState(false);
+  const [showEmojiPickerFor, setShowEmojiPickerFor] = useState(null);
+
+  const handleReaction = (msgId, emoji) => {
+    console.log("Reacted:", msgId, emoji);
+    setShowEmojiPickerFor(null);
+  };
+
+  let typingTimeout;
 
   const navigate = useNavigate();
 
@@ -23,6 +37,7 @@ export default function PrivateChat() {
     if (storedUser) {
       const user = JSON.parse(storedUser);
       setSavedUsername(user.username);
+      setsavedUserImage(user.image)
     }
   }, []);
 
@@ -68,6 +83,7 @@ export default function PrivateChat() {
     if (file) formData.append("file", file);
 
     try {
+      
       const res = await instance.post("/api/chat/createChatMsg", formData, {
         headers: { "Content-Type": "multipart/form-data" },
       });
@@ -76,6 +92,12 @@ export default function PrivateChat() {
         socket.emit("private_message", res.data.message);
         setMessage("");
         setFile(null);
+        setIsTyping(false);
+
+        socket.emit("stopTyping");
+
+        if (typingTimeout) clearTimeout(typingTimeout);
+
       }
     } catch (err) {
       console.error("Error sending message:", err);
@@ -117,14 +139,38 @@ export default function PrivateChat() {
 
     if (res.data.success) {
       localStorage.removeItem("user");
-      localStorage.removeItem("token");
-      localStorage.removeItem("expiresAt");
 
       navigate('/')
     }
 
   }
 
+   useEffect(() => {
+    socket.on("typing", () => setIsTyping(true));
+    socket.on("stopTyping", () => setIsTyping(false));
+
+    return () => {
+      socket.off("typing");
+      socket.off("stopTyping");
+    };
+  }, []);
+
+const handleInputChange = (e) => {
+  const text = e.target.value;
+  setMessage(text);
+
+  if (text.length > 0) {
+    socket.emit("typing");
+    setIsTyping(true);
+
+    if (typingTimeout) clearTimeout(typingTimeout);
+
+  } else {
+    socket.emit("stopTyping");
+    setIsTyping(false);
+     if (typingTimeout) clearTimeout(typingTimeout);
+  }
+};
 
   return (
     <div className="container-fluid bg-black text-light vh-100">
@@ -132,8 +178,17 @@ export default function PrivateChat() {
         <div className="col-3">
           <div className="card bg-dark text-light shadow-sm rounded-3 h-100 border-0">
             <div className="card-body p-3">
-              <div className="d-flex justify-content-between align-items-center mb-3">
-                <h6 className="fw-bold text-info mb-0">Users</h6>
+             <div className="d-flex justify-content-between align-items-center mb-3">
+                <div className="d-flex align-items-center">
+                  <img
+                    src={savedUserImage ? `http://localhost:4000${savedUserImage}` : "/default-avatar.png"} 
+                    alt="User Avatar"
+                    className="rounded-circle me-2"
+                    style={{ width: "40px", height: "40px", objectFit: "cover" }}
+                  />
+                  <h6 className="fw-bold text-info mb-0">{savedUsername}</h6>
+                </div>
+
                 <button
                   className="btn btn-sm btn-primary rounded-pill shadow-sm"
                   onClick={logout}
@@ -141,6 +196,7 @@ export default function PrivateChat() {
                   🚪 Logout
                 </button>
               </div>
+
 
               <div className="input-group mb-3 shadow-sm">
                 <span style={{ borderRadius: "50px 0px 0px 50px" }} className="input-group-text bg-light border-0 text-secondary">
@@ -158,63 +214,65 @@ export default function PrivateChat() {
                 />
               </div>
 
-              <ul className="list-group list-group-flush">
-                {users
-                  .filter((user) =>
-                    user.username.toLowerCase().includes(searchTerm.toLowerCase())
-                  )
-                  .map((user, index) => (
-                    <li
-                      key={index}
-                      className="list-group-item d-flex align-items-center border-0 bg-dark text-light"
-                      onClick={() => setSelectedUser(user)}
-                      style={{ cursor: "pointer" }}
-                    >
-                      <div className="d-flex align-items-center">
-                        <img
-                          src={
-                            user.image
-                              ? `http://localhost:4000${user.image}`
-                              : "https://via.placeholder.com/40"
-                          }
-                          alt={user.username}
-                          className="rounded-circle me-2 border border-secondary"
-                          style={{ width: "40px", height: "40px", objectFit: "cover" }}
-                        />
+             <ul className="list-group list-group-flush">
+              {users
+                .filter((user) =>
+                  user.username.toLowerCase().includes(searchTerm.toLowerCase())
+                ).length === 0 ? (
+                  <li className="list-group-item text-center border-0 bg-dark text-light">
+                    No record found
+                  </li>
+                ) : (
+                  users
+                    .filter((user) =>
+                      user.username.toLowerCase().includes(searchTerm.toLowerCase())
+                    )
+                    .map((user, index) => (
+                      <li
+                        key={index}
+                        className="list-group-item d-flex align-items-center border-0 bg-dark text-light"
+                        onClick={() => setSelectedUser(user)}
+                        style={{ cursor: "pointer" }}
+                      >
                         <div className="d-flex flex-column text-start">
                           <div className="d-flex align-items-center">
-                            <span
-                              className={`me-2 rounded-circle ${user.online ? "bg-success" : "bg-secondary"
-                                }`}
-                              style={{
-                                width: "10px",
-                                height: "10px",
-                                display: "inline-block",
-                              }}
-                            ></span>
-                            <div className="d-flex justify-content-between align-items-center w-100">
-                              <span className="fw-semibold">{user.username}</span>
-                              {/* <small style={{ fontSize: 10 }} className="ms-3 text-grey">
-                                {user.createdAt &&
-                                  new Date(user.createdAt).toLocaleTimeString("en-US", {
-                                    hour: "2-digit",
-                                    minute: "2-digit",
-                                    hour12: true,
-                                  })}
-                              </small> */}
+                            <div style={{ position: "relative", width: "40px", height: "40px" }}>
+                              <img
+                                src={`http://localhost:4000${user.image}` || "/default-avatar.png"}
+                                alt={user.username}
+                                className="rounded-circle"
+                                style={{ width: "40px", height: "40px", objectFit: "cover" }}
+                              />
+                              <span
+                                className={`position-absolute rounded-circle ${user.online ? "bg-success" : "bg-secondary"}`}
+                                style={{
+                                  width: "10px",
+                                  height: "10px",
+                                  top: "0px",
+                                  right: "0px",
+                                  border: "2px solid white",
+                                }}
+                              ></span>
+                            </div>
+
+                            <div className="d-flex justify-content-between align-items-center w-100 ms-2">
+                              <div className="d-flex flex-column">
+                                <span className="fw-semibold">{user.username}</span>
+                                <small
+                                  style={{ fontSize: 12 }}
+                                  className={user.online ? "text-success" : "text-muted"}
+                                >
+                                  {user.online ? "Online" : "Offline"}
+                                </small>
+                              </div>
                             </div>
                           </div>
-                          <small
-                            style={{ fontSize: 12 }}
-                            className={user.online ? "text-success" : "text-muted"}
-                          >
-                            {user.online ? "Online" : "Offline"}
-                          </small>
                         </div>
-                      </div>
-                    </li>
-                  ))}
-              </ul>
+                      </li>
+                    ))
+                )}
+            </ul>
+
             </div>
           </div>
         </div>
@@ -225,118 +283,201 @@ export default function PrivateChat() {
               <h5 className="text-info">
                 {selectedUser ? `Chat with ${selectedUser.username}` : "Select a user"}
               </h5>
-
-              {selectedUser && (
-                <>
-                  <ul
-                    className="list-unstyled p-3 mb-3 bg-black rounded-3 border border-secondary"
-                    style={{ height: "350px", overflowY: "auto" }}
+             {selectedUser ? (
+              
+  <>
+  
+    <ul
+      className="list-unstyled p-3 mb-3 bg-black rounded-3 border border-secondary"
+      style={{ height: "350px", overflowY: "auto" }}
+    >
+      {messages.map((msg, i) => (
+        <li
+          key={i}
+          className={`mb-2 d-flex ${
+            msg.sender === savedUsername
+              ? "justify-content-end"
+              : "justify-content-start"
+          }`}
+        >
+          <div
+            className={`chat-bubble ${
+              msg.sender === savedUsername ? "sent" : "received"
+            }`}
+          >
+            <div className="d-flex justify-content-between align-items-center mb-1">
+              <strong className="sender-name">{msg.sender}</strong>
+              <small
+                className="text-muted ms-2"
+                style={{ fontSize: "0.75rem" }}
+              >
+                {msg.time}
+              </small>
+            </div>
+            {msg.text && <span>{msg.text}</span>}
+            {msg.fileUrl && (
+              <>
+                {msg.fileType.startsWith("image/") ? (
+                  <a
+                    href={`http://localhost:4000${msg.fileUrl}`}
+                    download
+                    target="_blank"
+                    rel="noreferrer"
                   >
-                    {messages.map((msg, i) => (
-                      <li
-                        key={i}
-                        className={`mb-2 d-flex ${msg.sender === savedUsername
-                          ? "justify-content-end"
-                          : "justify-content-start"
-                          }`}
-                      >
-                        <div
-                          className={`chat-bubble ${msg.sender === savedUsername ? "sent" : "received"
-                            }`}
-                        >
-                          <div className="d-flex justify-content-between align-items-center mb-1">
-                            <strong className="sender-name">{msg.sender}</strong>
-                            <small className="text-muted ms-2" style={{ fontSize: "0.75rem" }}>
-                              {msg.time}
-                            </small>
-                          </div>
-                          {msg.text && <span>{msg.text}</span>}
-                          {msg.fileUrl && (
-                            <>
-                              {msg.fileType.startsWith("image/") ? (
-                                <a
-                                  href={`http://localhost:4000${msg.fileUrl}`}
-                                  download
-                                  target="_blank"
-                                  rel="noreferrer"
-                                >
-                                  <img
-                                    src={`http://localhost:4000${msg.fileUrl}`}
-                                    alt="attachment"
-                                    style={{
-                                      maxWidth: "200px",
-                                      display: "block",
-                                      marginTop: "5px",
-                                      borderRadius: "8px",
-                                      cursor: "pointer",
-                                    }}
-                                  />
-                                </a>
-                              ) : (
-                                <a
-                                  href={`http://localhost:4000${msg.fileUrl}`}
-                                  target="_blank"
-                                  rel="noreferrer"
-                                  className="text-decoration-none text-warning fw-bold"
-                                  download
-                                >
-                                  📎 Download File
-                                </a>
-                              )}
-                            </>
-                          )}
-                        </div>
-                      </li>
-                    ))}
-                  </ul>
-
-
-                  <form
-                    onSubmit={(e) => sendPrivateMessage(e, selectedUser)}
-                    className="d-flex mt-auto"
+                    <img
+                      src={`http://localhost:4000${msg.fileUrl}`}
+                      alt="attachment"
+                      style={{
+                        maxWidth: "200px",
+                        display: "block",
+                        marginTop: "5px",
+                        borderRadius: "8px",
+                        cursor: "pointer",
+                      }}
+                    />
+                  </a>
+                ) : (
+                  <a
+                    href={`http://localhost:4000${msg.fileUrl}`}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="text-decoration-none text-warning fw-bold"
+                    download
                   >
-                    <input
-                      type="text"
-                      className="form-control form-control-lg shadow-sm me-2 bg-black text-light border border-secondary"
-                      value={message}
-                      style={{ borderRadius: 50 }}
-                      onChange={(e) => setMessage(e.target.value)}
-                      placeholder="Type message..."
-                      disabled={loading}
+                    📎 Download File
+                  </a>
+                )}
+              </>
+            )}
+             
+            {/* {msg.sender !== savedUsername && (
+              <div className="mt-2">
+                <button
+                  className="btn btn-sm btn-outline-light"
+                  onClick={() =>
+                    setShowEmojiPickerFor(
+                      showEmojiPickerFor === i ? null : i
+                    )
+                  }
+                >
+                  😊
+                </button>
+
+                {showEmojiPickerFor === i && (
+                  <div
+                    style={{
+                      position: "absolute",
+                      bottom: "40px",
+                      left: "10px",
+                      zIndex: 2000,
+                    }}
+                  >
+                    <EmojiPicker
+                      onEmojiClick={(emojiData) =>
+                        handleReaction(i, emojiData.emoji)
+                      }
                     />
-                    <input
-                      type="file"
-                      id="fileInput"
-                      style={{ display: "none" }}
-                      onChange={(e) => setFile(e.target.files[0])}
-                    />
-                    <label
-                      htmlFor="fileInput"
-                      style={{ borderRadius: 50 }}
-                      className="btn btn-outline-light me-2 mb-0"
-                    >
-                      📎
-                    </label>
-                    <button
-                      style={{ borderRadius: 50 }}
-                      type="submit"
-                      className="btn btn-primary"
-                      disabled={loading}
-                    >
-                      {loading ? (
-                        <div
-                          className="spinner-border spinner-border-sm text-light"
-                          role="status"
-                        >
-                          <span className="visually-hidden">Sending...</span>
-                        </div>
-                      ) : (
-                        "Send"
-                      )}
-                    </button>
-                  </form>
-                </>
-              )}
+                  </div>
+                )}
+              </div>
+            )} */}
+            
+          </div>
+        </li>
+      ))}
+
+      {isTyping && (
+        <li className="d-flex justify-content-start">
+          <div className="chat-bubble received typing-indicator">
+            <span></span>
+            <span></span>
+            <span></span>
+          </div>
+        </li>
+      )}
+    </ul>
+
+    <form
+      onSubmit={(e) => sendPrivateMessage(e, selectedUser)}
+      className="d-flex mt-auto"
+    >
+      <button
+        type="button"
+        className="btn btn-outline-light me-2"
+        style={{ borderRadius: 50 }}
+        onClick={() => setShowEmojiPicker(!showEmojiPicker)}
+      >
+        😀
+      </button>
+
+      {showEmojiPicker && (
+        <div
+          style={{
+            position: "absolute",
+            bottom: "60px",
+            left: "10px",
+            zIndex: 1000,
+          }}
+        >
+          <EmojiPicker
+            onEmojiClick={(emojiData) =>
+              setMessage((prev) => prev + emojiData.emoji)
+            }
+          />
+        </div>
+      )}
+
+      <input
+        type="text"
+        className="form-control form-control-lg shadow-sm me-2 bg-black text-light border border-secondary"
+        value={message}
+        style={{ borderRadius: 50 }}
+        onChange={handleInputChange}
+        placeholder="Type message..."
+        disabled={loading}
+      />
+      <input
+        type="file"
+        id="fileInput"
+        style={{ display: "none" }}
+        onChange={(e) => setFile(e.target.files[0])}
+      />
+      <label
+        htmlFor="fileInput"
+        style={{ borderRadius: 50 }}
+        className="btn btn-outline-light me-2 mb-0"
+      >
+        📎
+      </label>
+      <button
+        style={{ borderRadius: 50 }}
+        type="submit"
+        className="btn btn-primary"
+        disabled={loading}
+      >
+        {loading ? (
+          <div
+            className="spinner-border spinner-border-sm text-light"
+            role="status"
+          >
+            <span className="visually-hidden">Sending...</span>
+          </div>
+        ) : (
+          "Send"
+        )}
+      </button>
+    </form>
+  </>
+    ) : (
+      <div className="d-flex flex-column justify-content-center align-items-center h-100 text-center">
+        <i className="fas fa-comments text-secondary mt-3" style={{ fontSize: "3rem" }}></i>
+        <h5 className="mt-3 text-muted">No Chat Selected</h5>
+        <p className="text-muted" style={{ fontSize: "0.9rem" }}>
+          Select a user from the list to start chatting
+        </p>
+      </div>
+    )}
+
             </div>
           </div>
         </div>

@@ -21,8 +21,6 @@ export default function Login() {
         const res = await instance.post('/api/user/login', user)
 
         localStorage.setItem('user', JSON.stringify(res.data.user))
-        localStorage.setItem('token', res.data.token)
-        localStorage.setItem('expiresAt', res.data.expiresAt)
 
         setUser({
             email: "",

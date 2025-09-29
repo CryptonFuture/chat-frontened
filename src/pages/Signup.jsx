@@ -44,7 +44,7 @@ export default function Signup() {
         
   return (
     <div>
-         <div className="container-fluid vh-100 bg-black text-light">
+  <div className="container-fluid vh-100 bg-black text-light">
   <div className="row h-100">
     <div className="col-12 col-md-6 d-flex flex-column justify-content-center px-5">
       <h5 className="mb-4 text-info">Signup</h5>
